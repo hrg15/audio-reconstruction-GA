@@ -14,7 +14,7 @@ POPULATION_SIZE = 85
 MUTATION_RATE = 0.1
 MUTATION_STRENGTH = 0.05
 MUTATION_STRENGTH_FLOOR = 0.01
-TOTAL_GENERATIONS = 2000
+TOTAL_GENERATIONS = 6000
 
 
 def audio_to_feature():
@@ -22,6 +22,7 @@ def audio_to_feature():
     print(f'Sample Rate: {sr}')
     mel = librosa.feature.melspectrogram(y=audio, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH, n_mels=N_MELS)
     features = np.log1p(mel)
+    print(f'Feature: {features[:5]}')
     print(f'Feature shape: {features.shape}')
     print(f'Feature size: {features.size}')
     return features
@@ -51,16 +52,16 @@ def plot_convergence(best_fitness_history):
     plt.show()
 
 
-def create_population(pop_size, shape, high):
+def create_population(pop_size, shape, low, high):
     population = []
     for i in range(pop_size):
-        chromosome = np.random.uniform(low=0, high=high, size=shape)
+        chromosome = np.random.uniform(low=low, high=high, size=shape)
         population.append(chromosome)
     
     population = np.array(population)
     print(f'Population shape: {population.shape}')
     print(f'Population size: {population.size}')
-    print(f'Population: {population[:20]}')
+    print(f'Population: {population[:5]}')
     return population
 
 
@@ -168,7 +169,8 @@ def genetic_algorithm(target_spectrogram, population, elitism_count=2, early_sto
 
 def main():
     features = audio_to_feature()
-    population = create_population(POPULATION_SIZE, features.shape, 2 * features.mean())
+    # population = create_population(POPULATION_SIZE, features.shape, 2 * features.mean())
+    population = create_population(POPULATION_SIZE, features.shape, features.min(), features.max())
     best_overall, best_fitness_history = genetic_algorithm(features, population)
     final_audio = feature_to_audio(best_overall, "reconstructed_final.wav")
     play_audio(final_audio)
