@@ -5,32 +5,32 @@ import soundfile as sf
 import sounddevice as sd
 import matplotlib.pyplot as plt
 
-TARGET_FILE = 'target.wav'
+TARGET_FILE = 'data/target.wav'
 SAMPLE_RATE = 8000
+N_FFT = 1024
+HOP_LENGTH = 256
+N_MELS = 64
 POPULATION_SIZE = 85
 MUTATION_RATE = 0.1
-MUTATION_STRENGTH = 0.2
+MUTATION_STRENGTH = 0.05
+MUTATION_STRENGTH_FLOOR = 0.01
 TOTAL_GENERATIONS = 2000
 
 
 def audio_to_feature():
     audio, sr = librosa.load(TARGET_FILE, sr=SAMPLE_RATE)
-    print(audio[:100])
     print(f'Sample Rate: {sr}')
-    D = librosa.stft(audio)
-    magnitude = np.abs(D)           # [1, 10, 100, 1000] , remove the phase
-    print(f'Spectrogram shape: {magnitude[:100]}')
-    features = np.log1p(magnitude)  # [0.69, 2.39, 4.61, 6.91]
-    print(f'Spectrogram shape: {features[:100]}')
-    print(f'Spectrogram shape: {features.shape}')
-    print(f'Spectrogram size: {features.size}')
+    mel = librosa.feature.melspectrogram(y=audio, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH, n_mels=N_MELS)
+    features = np.log1p(mel)
+    print(f'Feature shape: {features.shape}')
+    print(f'Feature size: {features.size}')
     return features
 
 
 
 def feature_to_audio(features, filename="reconstructed.wav"):
-    s = np.expm1(features)
-    reconstructed = librosa.griffinlim(s)
+    mel = np.expm1(features)
+    reconstructed = librosa.feature.inverse.mel_to_audio(mel, sr=SAMPLE_RATE, n_fft=N_FFT, hop_length=HOP_LENGTH)
     sf.write(filename, reconstructed, SAMPLE_RATE)
     return reconstructed
 
@@ -51,10 +51,10 @@ def plot_convergence(best_fitness_history):
     plt.show()
 
 
-def create_population(pop_size, shape):
+def create_population(pop_size, shape, high):
     population = []
     for i in range(pop_size):
-        chromosome = np.random.uniform(low=0, high=1, size=shape)
+        chromosome = np.random.uniform(low=0, high=high, size=shape)
         population.append(chromosome)
     
     population = np.array(population)
@@ -95,8 +95,6 @@ def fitness(chromosome, target):
     return total_fitness
 
 def genetic_algorithm(target_spectrogram, population, elitism_count=2, early_stop_threshold=1e-5, early_stop_patience=200):
- 
-    target_shape = target_spectrogram.shape
 
     best_fitness_history = [] 
     best_overall = None
@@ -143,6 +141,8 @@ def genetic_algorithm(target_spectrogram, population, elitism_count=2, early_sto
             print(f"Early stopping in the {generation} generation. ")
             break
 
+        current_strength = max(MUTATION_STRENGTH * (1 - generation / TOTAL_GENERATIONS), MUTATION_STRENGTH_FLOOR)
+
         new_population = []
 
         elite_indices = np.argsort(fitness_scores)[:elitism_count]
@@ -154,7 +154,7 @@ def genetic_algorithm(target_spectrogram, population, elitism_count=2, early_sto
             parent2 = tournament_selection(population, fitness_scores)
 
             child = column_crossover(parent1, parent2)
-            child = mutate(child, MUTATION_RATE, MUTATION_STRENGTH)
+            child = mutate(child, MUTATION_RATE, current_strength)
 
             new_population.append(child)
 
@@ -168,7 +168,7 @@ def genetic_algorithm(target_spectrogram, population, elitism_count=2, early_sto
 
 def main():
     features = audio_to_feature()
-    population = create_population(POPULATION_SIZE, features.shape)
+    population = create_population(POPULATION_SIZE, features.shape, 2 * features.mean())
     best_overall, best_fitness_history = genetic_algorithm(features, population)
     final_audio = feature_to_audio(best_overall, "reconstructed_final.wav")
     play_audio(final_audio)
